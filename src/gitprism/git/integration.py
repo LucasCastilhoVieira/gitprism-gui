@@ -7,6 +7,7 @@ validated and passed as `refs/heads/<name>`; paths go after `--`.
 from __future__ import annotations
 
 import re
+import shutil
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -25,6 +26,7 @@ from gitprism.git.service import (
 )
 
 MAX_PICK_COMMITS = 500
+REBASE_SCRATCH = "gitprism-rebase"
 _FIELD_SEP = "\x1f"
 _TREE_RE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
@@ -40,6 +42,10 @@ MSG_SAME_BRANCH = "Escolha uma branch diferente da atual."
 MSG_UNRESOLVED = "Ainda há {n} arquivo(s) em conflito. Resolva e marque como resolvido (Stage)."
 MSG_NO_FILES = "Nenhum arquivo marcado."
 MSG_CONFLICT_SELECTED = "Arquivo com conflito não pode entrar no merge parcial: {path}"
+MSG_REBASE_PAUSED = (
+    "Rebase parado em um commit marcado para edição: altere o que precisar "
+    "(Corrigir último commit, ou novos commits) e clique em Continuar"
+)
 MSG_UNKNOWN_FILE = "Arquivo fora da prévia do merge: {path}"
 
 
@@ -51,10 +57,17 @@ class Operation(Enum):
     MERGE = "merge"
     CHERRY_PICK = "cherry-pick"
     REVERT = "revert"
+    REBASE = "rebase"
 
     @property
     def label(self) -> str:
-        return {"merge": "Merge", "cherry-pick": "Cherry-pick", "revert": "Revert"}[self.value]
+        labels = {
+            "merge": "Merge",
+            "cherry-pick": "Cherry-pick",
+            "revert": "Revert",
+            "rebase": "Rebase",
+        }
+        return labels[self.value]
 
 
 @dataclass(frozen=True)
@@ -87,6 +100,7 @@ class MergePreview:
 class OutcomeKind(Enum):
     DONE = "done"
     CONFLICTS = "conflicts"
+    PAUSED = "paused"  # a rebase stopped on purpose (an `edit` step), not on conflicts
 
 
 @dataclass(frozen=True)
@@ -140,7 +154,13 @@ class IntegrationService:
         return path if path.is_absolute() else self._runner.cwd / path
 
     def in_progress(self) -> Operation | None:
-        """Merge or cherry-pick stopped waiting for resolution (MERGE_HEAD/CHERRY_PICK_HEAD)."""
+        """Merge, cherry-pick, revert or rebase stopped waiting for the user."""
+        # A rebase also leaves CHERRY_PICK_HEAD behind on conflicts, so it is checked first.
+        if (
+            self._git_path("rebase-merge").is_dir()
+            or self._git_path("rebase-apply/rebasing").exists()
+        ):
+            return Operation.REBASE
         if self._git_path("MERGE_HEAD").exists():
             return Operation.MERGE
         if self._git_path("CHERRY_PICK_HEAD").exists():
@@ -148,6 +168,12 @@ class IntegrationService:
         if self._git_path("REVERT_HEAD").exists():
             return Operation.REVERT
         return None
+
+    def remove_rebase_scratch(self) -> None:
+        """Delete the todo and message files written for an interactive rebase."""
+        scratch = self._git_path(REBASE_SCRATCH)
+        if scratch.is_dir() and self.in_progress() is not Operation.REBASE:
+            shutil.rmtree(scratch, ignore_errors=True)
 
     def _status(self) -> StatusSnapshot:
         output = self._runner.run(
@@ -301,7 +327,10 @@ class IntegrationService:
         result = self._runner.run([command, "--continue"], timeout=REMOTE_TIMEOUT, ok_codes=(0, 1))
         if result.returncode == 0:
             if self.in_progress() is not None:
+                if operation is Operation.REBASE and not self._status().conflicts:
+                    return Outcome(OutcomeKind.PAUSED, MSG_REBASE_PAUSED)
                 return Outcome(OutcomeKind.CONFLICTS, "Próximo commit parou em um conflito")
+            self.remove_rebase_scratch()
             return Outcome(OutcomeKind.DONE, f"{operation.label} concluído")
         if self.in_progress() is not None and self._status().conflicts:
             return Outcome(OutcomeKind.CONFLICTS, "Próximo commit parou em um conflito")
@@ -313,4 +342,5 @@ class IntegrationService:
             raise IntegrationError("Nenhuma operação em andamento")
         command = operation.value
         self._runner.run([command, "--abort"])
+        self.remove_rebase_scratch()
         return Outcome(OutcomeKind.DONE, f"{operation.label} abortado")

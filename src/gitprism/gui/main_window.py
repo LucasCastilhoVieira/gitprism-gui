@@ -12,6 +12,7 @@ from typing import ClassVar
 from PySide6.QtCore import QCoreApplication, QEvent, Qt, QThreadPool, QTimer, Slot
 from PySide6.QtGui import QAction, QActionGroup, QCloseEvent
 from PySide6.QtWidgets import (
+    QHBoxLayout,
     QLabel,
     QMainWindow,
     QMenu,
@@ -30,15 +31,23 @@ from PySide6.QtWidgets import (
 )
 
 from gitprism.git.amend import AmendService
+from gitprism.git.bisect import BisectService
+from gitprism.git.changes import ChangeService
 from gitprism.git.conflicts import ConflictService
+from gitprism.git.history_tools import HistoryTools
+from gitprism.git.identity import IdentityService
 from gitprism.git.integration import IntegrationService
 from gitprism.git.models import Branch, DiffResult, FileChange, Group, StatusSnapshot
+from gitprism.git.patching import PatchService
+from gitprism.git.rebase import RebaseService
 from gitprism.git.service import GitService
 from gitprism.gui import dialogs, shortcuts
 from gitprism.gui.action_bars import action_bar, action_button
 from gitprism.gui.amend_ui import AmendController
 from gitprism.gui.appearance import MODE_LABELS, MODE_SHORT, MODES, appearance
 from gitprism.gui.auto_refresh import AutoRefresher
+from gitprism.gui.bisect_ui import BisectController
+from gitprism.gui.changes_ui import ChangesController
 from gitprism.gui.commit_graph_panel import CommitGraphPanel
 from gitprism.gui.commit_graph_ui import CommitGraphController
 from gitprism.gui.conflict_ui import ConflictController
@@ -51,13 +60,17 @@ from gitprism.gui.files_panel import FilesPanel
 from gitprism.gui.history_controller import HistoryController
 from gitprism.gui.history_panel import HistoryPanel
 from gitprism.gui.history_tools_ui import HistoryToolsController
+from gitprism.gui.hunk_ui import HunkController
+from gitprism.gui.identity_ui import IdentityController
 from gitprism.gui.integration_ui import IntegrationController
 from gitprism.gui.issues_panel import IssuesPanel
 from gitprism.gui.issues_ui import IssuesController
+from gitprism.gui.rebase_ui import RebaseController
 from gitprism.gui.repo_actions import RepoActions
 from gitprism.gui.repo_windows import RecentRepos, RepoWindows
 from gitprism.gui.repos_panel import RepoInfo, ReposPanel, read_repo_info
 from gitprism.gui.state import (
+    SUBJECT_LIMIT,
     TAB_CHANGES,
     TAB_GRAPH,
     TAB_HISTORY,
@@ -66,11 +79,16 @@ from gitprism.gui.state import (
     branch_label,
     commit_block_reason,
     error_text,
+    staged_summary,
+    subject_counter_text,
+    subject_length,
     summarize_output,
     upstream_text,
     window_title,
 )
 from gitprism.gui.tasks import TaskRunner
+from gitprism.gui.tools_catalog import GENERAL, TOOLS, ToolEntry
+from gitprism.gui.tools_ui import ToolsController
 from gitprism.hosting.tokens import TokenStore
 
 READ_SHUTDOWN_WAIT_MS = 2000
@@ -118,6 +136,7 @@ class MainWindow(QMainWindow):
         self.ask_name: NamePresenter = dialogs.ask_name
         self._last_refresh = 0.0
         self._diff_key: tuple[object, str] | None = None
+        self._diff_change: FileChange | None = None
         self._auto_refresh_on = auto_refresh
 
         self._pool = QThreadPool(self)
@@ -152,6 +171,7 @@ class MainWindow(QMainWindow):
         self.stage_all_action = act("stage_all", "Stage tudo", self.stage_all)
         self.unstage_all_action = act("unstage_all", "Unstage tudo", self.unstage_all)
         self.commit_action = act("commit", "&Commit", self.commit)
+        self.commit_push_action = act("commit_push", "Commit e &push", self.commit_and_push)
         self.focus_message_action = act("focus_message", "Mensagem", self._focus_message)
         self.changes_tab_action = act(
             "changes_tab", "Alterações", lambda: self.tabs.setCurrentIndex(TAB_CHANGES)
@@ -188,6 +208,7 @@ class MainWindow(QMainWindow):
             self.stage_all_action,
             self.unstage_all_action,
             self.commit_action,
+            self.commit_push_action,
             self.focus_message_action,
             self.changes_tab_action,
             self.history_tab_action,
@@ -251,12 +272,39 @@ class MainWindow(QMainWindow):
         self.commit_button.setAccessibleName("Commit")
         self.commit_button.setToolTip(shortcuts.tooltip("commit"))
         self.commit_button.setProperty("variant", "primary")
+        self.commit_more_button = QToolButton(self)
+        self.commit_more_button.setText("▾")
+        self.commit_more_button.setAccessibleName("Mais opções de commit")
+        self.commit_more_button.setToolTip("Commit e push, corrigir, desfazer e mensagens recentes")
+        self.commit_more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.commit_menu = QMenu(self.commit_more_button)
+        self.commit_menu.setToolTipsVisible(True)
+        self.commit_more_button.setMenu(self.commit_menu)
+        self.recent_menu = QMenu("Reaproveitar mensagem anterior", self.commit_menu)
+        self.recent_menu.setToolTipsVisible(True)
+        self._recent_messages: list[str] = []
+        self.commit_counter = QLabel("", self)
+        self.commit_counter.setTextFormat(Qt.TextFormat.PlainText)
+        self.commit_counter.setProperty("role", "secondary")
+        self.commit_info = QLabel("", self)
+        self.commit_info.setTextFormat(Qt.TextFormat.PlainText)
+        self.commit_info.setProperty("role", "secondary")
 
         commit_area = QWidget(self)
         commit_layout = QVBoxLayout(commit_area)
         commit_layout.setContentsMargins(0, 0, 0, 0)
         commit_layout.addWidget(self.commit_box)
-        commit_layout.addWidget(self.commit_button)
+        meta = QHBoxLayout()
+        meta.setContentsMargins(2, 0, 2, 0)
+        meta.addWidget(self.commit_counter)
+        meta.addStretch(1)
+        meta.addWidget(self.commit_info)
+        commit_layout.addLayout(meta)
+        buttons = QHBoxLayout()
+        buttons.setSpacing(2)
+        buttons.addWidget(self.commit_button, 1)
+        buttons.addWidget(self.commit_more_button)
+        commit_layout.addLayout(buttons)
         self._commit_layout = commit_layout
 
         left = QSplitter(Qt.Orientation.Vertical, self)
@@ -391,17 +439,36 @@ class MainWindow(QMainWindow):
             set_status=self.set_status,
             report=self.report_error,
         )
+        self.changes = ChangesController(
+            self,
+            service=ChangeService(self._service.runner),
+            root=self._service.root,
+            files=self.files,
+            tasks=self.tasks,
+            write=self._write,
+            set_status=self.set_status,
+            report=self.report_error,
+            snapshot=lambda: self._snapshot,
+        )
+        self.hunks = HunkController(
+            self,
+            service=PatchService(self._service.runner),
+            view=self.diff_view,
+            files=self.files,
+            tasks=self.tasks,
+            write=self._write,
+            set_status=self.set_status,
+            diff_visible=lambda: self.diff_stack.currentWidget() is self.diff_pane,
+        )
+        for action in (*self.changes.actions, *self.hunks.actions):
+            self.addAction(action)
+        self.tools = ToolsController(self, entries=self._tool_entries)
+        for action in self.tools.actions:
+            self.addAction(action)
         menu = self.integration.menu
-        menu.insertAction(self.integration.tools_separator, self.repo.stash_action)
-        menu.insertAction(self.integration.tools_separator, self.repo.branches_action)
-        for action in (
-            self.conflicts.action,
-            self.history_tools.compare_action,
-            self.history_tools.reflog_action,
-            self.history_tools.undo_action,
-            self.amend.action,
-        ):
-            menu.insertAction(self.integration.tools_separator, action)
+        self.tools.populate_menu(
+            menu, (self.integration.continue_action, self.integration.abort_action)
+        )
         menu.addSeparator()
         self.auto_refresh_action = menu.addAction("Atualizar automaticamente")
         self.auto_refresh_action.setCheckable(True)
@@ -414,6 +481,38 @@ class MainWindow(QMainWindow):
         self.auto_refresh_action.toggled.connect(self.auto_refresh.set_enabled)
         self.auto_refresh.worktree_changed.connect(self._on_worktree_changed)
         self.auto_refresh.repo_changed.connect(self._on_repo_changed)
+
+    def _tool_entries(self) -> list[ToolEntry]:
+        """Every action the Tools menu, the Tools window and the palette can reach."""
+        actions: dict[str, QAction] = {
+            "cherry_pick": self.integration.cherry_pick_action,
+            "merge": self.integration.merge_action,
+            "rebase": self.rebase.action,
+            "amend_commit": self.amend.action,
+            "undo_commit": self.history_tools.undo_action,
+            "bisect": self.bisect.action,
+            "compare": self.history_tools.compare_action,
+            "reflog": self.history_tools.reflog_action,
+            "branches": self.repo.branches_action,
+            "fetch": self.repo.fetch_action,
+            "stash": self.repo.stash_action,
+            "conflicts": self.conflicts.action,
+            "identity": self.identity.action,
+            "clean_untracked": self.changes.clean_action,
+            "refresh": self.refresh_action,
+            "pull": self.pull_action,
+            "push": self.push_action,
+            "new_branch": self.new_branch_action,
+            "open_repo": self.repos.action,
+            "changes_tab": self.changes_tab_action,
+            "history_tab": self.history_tab_action,
+            "issues_tab": self.issues_tab_action,
+            "repos_tab": self.repos_tab_action,
+            "graph_tab": self.graph_tab_action,
+            "help": self.help_action,
+        }
+        infos = (*TOOLS, *GENERAL)
+        return [ToolEntry(info, actions[info.id]) for info in infos if info.id in actions]
 
     def _build_history_tools(self) -> None:
         """Undo, reflog, compare, blame, file at a commit, conflict resolver and repositories."""
@@ -448,6 +547,41 @@ class MainWindow(QMainWindow):
             snapshot=lambda: self._snapshot,
         )
         self.addAction(self.amend.action)
+        runner = self._service.runner
+        self.rebase = RebaseController(
+            self,
+            service=RebaseService(runner),
+            tasks=self.tasks,
+            write=self._write,
+            confirm=confirm,
+            set_status=self.set_status,
+            report=self.report_error,
+            snapshot=lambda: self._snapshot,
+            operation_active=lambda: self.integration.operation is not None,
+            show_changes=lambda: self.tabs.setCurrentIndex(TAB_CHANGES),
+        )
+        self.bisect = BisectController(
+            self,
+            service=BisectService(runner),
+            tools=HistoryTools(runner),
+            tasks=self.tasks,
+            write=self._write,
+            confirm=confirm,
+            set_status=self.set_status,
+            report=self.report_error,
+            snapshot=lambda: self._snapshot,
+        )
+        self.identity = IdentityController(
+            self,
+            service=IdentityService(runner),
+            tasks=self.tasks,
+            write=self._write,
+            confirm=confirm,
+            set_status=self.set_status,
+            report=self.report_error,
+        )
+        for action in (self.rebase.action, self.bisect.action, self.identity.action):
+            self.addAction(action)
         self.conflicts = ConflictController(
             self,
             service=ConflictService(self._service.runner),
@@ -625,8 +759,10 @@ class MainWindow(QMainWindow):
                     action_button(self.edit.action, self),
                     action_button(self.previous_file_action, self),
                     action_button(self.next_file_action, self),
+                    action_button(self.hunks.hunk_action, self),
+                    action_button(self.hunks.lines_action, self),
                 ],
-                [action_button(self.find_in_diff_action, self)],
+                [self.hunks.indicator, action_button(self.find_in_diff_action, self)],
             )
         )
         # Two rows so no button label gets cut in a narrow details pane.
@@ -656,9 +792,36 @@ class MainWindow(QMainWindow):
         nav.add_trailing(action_button(daily.copy_path_action, self))
         nav.add_trailing(action_button(self.history_tools.blame_action, self))
         nav.add_trailing(action_button(self.history_tools.file_version_action, self))
-        self._commit_layout.addWidget(action_button(self.history_tools.undo_action, self))
-        self._commit_layout.addWidget(action_button(self.amend.action, self))
+        self._build_commit_menu()
         nav.add_trailing(action_button(self.find_in_diff_action, self))
+
+    def _build_commit_menu(self) -> None:
+        """`▾` next to Commit: push right after, fix or undo the last commit, reuse a message."""
+        menu = self.commit_menu
+        menu.addAction(self.commit_push_action)
+        menu.addSeparator()
+        menu.addAction(self.amend.action)
+        menu.addAction(self.history_tools.undo_action)
+        menu.addSeparator()
+        menu.addMenu(self.recent_menu)
+        menu.aboutToShow.connect(self._fill_recent_menu)
+
+    def _fill_recent_menu(self) -> None:
+        self.recent_menu.clear()
+        if not self._recent_messages:
+            self.recent_menu.setEnabled(False)
+            return
+        self.recent_menu.setEnabled(True)
+        for message in self._recent_messages:
+            subject = message.split("\n", 1)[0]
+            shown = subject if len(subject) <= 60 else subject[:57] + "…"
+            action = self.recent_menu.addAction(shown.replace("&", "&&"))
+            action.setToolTip(message)
+            action.triggered.connect(lambda _c=False, text=message: self._use_message(text))
+
+    def _use_message(self, text: str) -> None:
+        self.commit_box.setPlainText(text)
+        self.commit_box.setFocus()
 
     def _build_status_bar(self) -> None:
         bar = QStatusBar(self)
@@ -682,6 +845,7 @@ class MainWindow(QMainWindow):
         self.history.commit_selected.connect(lambda _c: self._update_controls())
         self.files.selection_changed.connect(self._on_file_selected)
         self.files.toggle_requested.connect(self.toggle_selected)
+        self.files.inline_requested.connect(self._on_inline_action)
         self.files.stage_all_requested.connect(self.stage_all)
         self.files.unstage_all_requested.connect(self.unstage_all)
         self.commit_button.clicked.connect(lambda _checked=False: self.commit())
@@ -774,6 +938,13 @@ class MainWindow(QMainWindow):
             f"{branch_label(snapshot)}  {upstream_text(snapshot)}".strip()
         )
         self.files.set_snapshot(snapshot)
+        self.changes.load_stats(snapshot)
+        self.tasks.read(
+            "recent_messages",
+            self._service.recent_messages,
+            lambda messages: setattr(self, "_recent_messages", messages),
+            lambda _e: None,
+        )
         self._rebuild_branch_menu()
         self._update_controls()
         if self.status_label.text() == "Carregando…":
@@ -790,7 +961,9 @@ class MainWindow(QMainWindow):
             self.tasks.invalidate("diff")
             self._diff_key = None
             self.diff_view.show_placeholder()
+            self.hunks.clear()
             return
+        self._diff_change = change
         key = (change.group, change.path)
         same = key == self._diff_key
         if not same:
@@ -809,10 +982,14 @@ class MainWindow(QMainWindow):
         self._diff_key = key
         # Same file again (auto refresh): keep the scroll position.
         self.diff_view.show_diff(result, keep_position=same)
+        shown = self._diff_change
+        if shown is not None and key == (shown.group, shown.path):
+            self.hunks.set_diff(shown, result)
 
     def _on_diff_error(self, exc: Exception) -> None:
         self._diff_timer.stop()
         self.diff_view.show_error(error_text(exc))
+        self.hunks.clear()
         self.report_error("Falha ao obter o diff", exc)
 
     def _on_tab_changed(self, index: int) -> None:
@@ -939,7 +1116,7 @@ class MainWindow(QMainWindow):
         has_commits = self._snapshot.has_commits if self._snapshot else True
         self._write("unstage tudo", lambda: self._service.unstage_all(has_commits=has_commits))
 
-    def commit(self) -> None:
+    def commit(self, *, then_push: bool = False) -> None:
         if self.tasks.write_busy:
             return
         message = self.commit_box.toPlainText()
@@ -947,13 +1124,32 @@ class MainWindow(QMainWindow):
         if reason is not None:
             self.set_status(reason)
             return
+        if then_push and not self._remote_allowed():
+            self.set_status(TIP_DETACHED)
+            return
 
         def done(value: object) -> None:
             if self.commit_box.toPlainText() == message:
                 self.commit_box.clear()
             self.set_status(f"Commit {value} criado")
+            if then_push:
+                self.push()
 
         self._write("commit", lambda: self._service.commit(message), done)
+
+    def commit_and_push(self) -> None:
+        self.commit(then_push=True)
+
+    def _on_inline_action(self, name: str) -> None:
+        """Buttons that appear on a hovered row: they act on the (just selected) file."""
+        if name == "open":
+            self.daily.open_file_action.trigger()
+        elif name == "copy":
+            self.daily.copy_path_action.trigger()
+        elif name == "discard":
+            self.daily.discard_action.trigger()
+        elif name == "ignore":
+            self.changes.ignore_file_action.trigger()
 
     def _focus_message(self) -> None:
         self.tabs.setCurrentIndex(TAB_CHANGES)
@@ -1095,11 +1291,31 @@ class MainWindow(QMainWindow):
         reason = commit_block_reason(self.files.staged_count(), self.commit_box.toPlainText())
         self.commit_button.setEnabled(not busy and reason is None)
         self.commit_button.setToolTip(reason or shortcuts.tooltip("commit"))
+        message = self.commit_box.toPlainText()
+        self.commit_counter.setText(subject_counter_text(message))
+        self.commit_counter.setProperty(
+            "role", "error" if subject_length(message) > SUBJECT_LIMIT else "secondary"
+        )
+        self.commit_counter.style().unpolish(self.commit_counter)
+        self.commit_counter.style().polish(self.commit_counter)
+        self.commit_info.setText(staged_summary(self.files.staged_count()))
+        push_reason = reason or (TIP_DETACHED if detached or snapshot is None else None)
+        self.commit_push_action.setEnabled(not busy and push_reason is None)
+        self.commit_push_action.setToolTip(
+            shortcuts.tooltip("commit_push", push_reason)
+            if push_reason
+            else shortcuts.tooltip("commit_push")
+        )
         self.daily.refresh_state()
         self.integration.update_state()
         self.repo.update_state()
         self.history_tools.update_state()
         self.amend.update_state()
+        self.changes.update_state()
+        self.hunks.update_state()
+        self.rebase.update_state()
+        self.bisect.update_state()
+        self.identity.update_state()
         self.edit.update_state()
         self.conflicts.update_state()
 

@@ -76,6 +76,10 @@ class GitRunner:
     def cwd(self) -> Path:
         return self._cwd
 
+    @property
+    def binary(self) -> str:
+        return self._git
+
     def with_cwd(self, cwd: Path) -> GitRunner:
         """Create an equivalent runner pointing at another directory."""
         return GitRunner(self._git, cwd)

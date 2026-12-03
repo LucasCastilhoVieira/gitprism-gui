@@ -13,6 +13,7 @@ TAB_ISSUES = 2
 TAB_REPOS = 3
 TAB_GRAPH = 4
 MAX_STATUS_OUTPUT_CHARS = 200
+SUBJECT_LIMIT = 72
 MSG_NOTHING_STAGED = "Nada staged para commitar"
 MSG_MESSAGE_REQUIRED = "A mensagem de commit é obrigatória"
 
@@ -52,6 +53,24 @@ def commit_block_reason(staged_count: int, message: str) -> str | None:
     if not message.strip():
         return MSG_MESSAGE_REQUIRED
     return None
+
+
+def subject_length(message: str) -> int:
+    """Characters of the first line (the commit subject)."""
+    return len(message.split("\n", 1)[0].rstrip("\r"))
+
+
+def subject_counter_text(message: str) -> str:
+    """`Assunto: 23/72`, with a warning mark above the usual limit."""
+    length = subject_length(message)
+    warn = " ⚠ longo demais" if length > SUBJECT_LIMIT else ""
+    return f"Assunto: {length}/{SUBJECT_LIMIT}{warn}"
+
+
+def staged_summary(count: int) -> str:
+    if count == 0:
+        return "Nada em stage"
+    return f"{count} arquivo em stage" if count == 1 else f"{count} arquivos em stage"
 
 
 def summarize_output(text: str) -> str:

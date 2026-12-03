@@ -74,7 +74,8 @@ def test_tools_menu_has_integration_actions(
     window, _ = make_window(committed_service)
     load(qtbot, window)
     texts = [a.text() for a in window.integration.menu.actions() if a.text()]
-    assert texts[:2] == ["Cherry-pick…", "Merge com prévia…"]
+    assert texts[:2] == ["Todas as ferramentas…", "Buscar ação…"]
+    assert any("Cherry-pick" in t for t in texts) and any("Merge com prévia" in t for t in texts)
     assert "Ctrl+Shift+K" in window.integration.cherry_pick_action.toolTip()
     assert window.integration.merge_action.isEnabled()
     assert not window.integration.continue_action.isEnabled()

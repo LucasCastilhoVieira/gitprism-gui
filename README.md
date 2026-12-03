@@ -1,6 +1,6 @@
 # gitprism
 
-Interface gráfica desktop (PySide6/Qt 6), no estilo do gitk, para controlar operações do git: arquivos alterados, stage/unstage, commit, branches, histórico, diff colorido, merge, cherry-pick, conflitos, issues, push e pull.
+Interface gráfica desktop (PySide6/Qt 6), no estilo do gitk, para controlar operações do git: arquivos alterados, stage/unstage, commit, branches, histórico, diff colorido, merge, cherry-pick, rebase interativo, bisect, conflitos, issues, push e pull.
 
 ## Instalação
 
@@ -61,6 +61,8 @@ Os atalhos vêm de uma tabela única (`src/gitprism/gui/shortcuts.py`), que tamb
 | `Ctrl+Shift+L` / `Ctrl+Shift+P` | pull `--ff-only` / push |
 | `Ctrl+F` | aba Alterações: filtrar arquivos por nome ou caminho; aba Histórico: busca de commits; aba Issues: filtrar issues; aba Repositórios: buscar repositórios |
 | `Ctrl+Shift+O` | abrir a pasta do repositório |
+| `Ctrl+K` | buscar uma ação pelo nome ou pelo que ela faz (paleta de comandos) |
+| `Ctrl+Shift+T` | janela de ferramentas: todas as ferramentas, agrupadas e com explicação |
 | `Ctrl+Alt+O` | abrir outro repositório (troca nesta mesma janela) |
 | `Ctrl+C` | copiar texto selecionado |
 | `F1` | ajuda |
@@ -73,6 +75,7 @@ Os atalhos vêm de uma tabela única (`src/gitprism/gui/shortcuts.py`), que tamb
 | `Space` / `Enter` | stage / unstage do arquivo selecionado |
 | `Ctrl+Shift+A` / `Ctrl+Shift+U` | stage / unstage de tudo |
 | `Ctrl+Enter` / `Ctrl+Return` | commit |
+| `Ctrl+Shift+Enter` / `Ctrl+Shift+Return` | commit e push em seguida |
 | `Ctrl+L` | foco na mensagem de commit |
 | `Alt+Down` / `Alt+Up` | próximo / anterior arquivo da lista (na aba Histórico, da lista de arquivos do commit) |
 | `Ctrl+Alt+C` | copiar o caminho do arquivo selecionado (também na lista de arquivos do commit) |
@@ -81,6 +84,9 @@ Os atalhos vêm de uma tabela única (`src/gitprism/gui/shortcuts.py`), que tamb
 | `Ctrl+E` | editar o arquivo selecionado aqui mesmo, no lugar do diff (de novo: voltar ao diff) |
 | `Ctrl+S` | salvar o arquivo em edição |
 | `Ctrl+Alt+B` | blame: autor de cada linha do arquivo selecionado (também na aba Histórico) |
+| `Ctrl+Alt+H` | stage (ou unstage, se o arquivo já está em stage) do trecho do diff sob o cursor |
+| `Ctrl+Alt+J` | stage (ou unstage) só das linhas selecionadas no diff |
+| `Ctrl+Alt+X` | limpar arquivos não rastreados: eles vão para a lixeira, depois de uma prévia |
 
 **Histórico**
 
@@ -114,7 +120,12 @@ O menu de contexto da lista de commits tem "Copiar hash", "Copiar hash curto", "
 | `Ctrl+Alt+E` | corrigir o último commit (mensagem e arquivos em stage), se ainda não foi enviado |
 | `Ctrl+Shift+R` | reflog: onde o HEAD já esteve, para voltar a um estado |
 | `Ctrl+Shift+D` | comparar duas branches, tags ou commits |
-| `Ctrl+Shift+E` | resolver conflitos de merge dentro do gitprism |
+| `Ctrl+Shift+E` | resolver conflitos de merge ou rebase dentro do gitprism |
+| `Ctrl+Alt+R` | rebase interativo dos commits locais: reordenar, juntar, editar e descartar |
+| `Ctrl+Alt+G` | bisect guiado: achar o commit que introduziu um bug |
+| `Ctrl+Alt+U` | usuário do git (nome e e-mail) deste repositório |
+
+**Achar uma ferramenta:** o menu **⚙ Ferramentas** agrupa tudo por assunto (*Trazer commits*, *Reescrever histórico*, *Investigar*, *Branches, stash e limpeza*, *Conflitos e configuração* e *Operação em andamento*). Cada item mostra o nome, uma linha dizendo para que serve e o atalho; itens desabilitados explicam o motivo no tooltip. No topo do menu há dois atalhos: **Todas as ferramentas…** (`Ctrl+Shift+T`) abre uma janela com um cartão por ferramenta (descrição, atalho e botão **Abrir**, com o motivo quando está indisponível) e um campo de busca que filtra os cartões; **Buscar ação…** (`Ctrl+K`) abre a paleta: digite uma palavra (`bug`, `desfazer`, `juntar`, `push`), use `↑`/`↓` e `Enter`. A busca ignora acentos e maiúsculas, aceita várias palavras e também acha pelo que a ferramenta faz, não só pelo nome. A paleta inclui ainda ações gerais (atualizar, pull, push, nova branch, abas).
 
 O menu também tem **Atualizar automaticamente** (ligado por padrão): a lista de alterações se atualiza quando um arquivo muda no disco, e a janela inteira quando HEAD, branches ou o índice mudam (por exemplo, depois de um commit pelo terminal) ou quando a janela volta ao foco. Pastas ignoradas pelo `.gitignore` não são observadas.
 
@@ -133,6 +144,12 @@ O menu também tem **Atualizar automaticamente** (ligado por padrão): a lista d
 **Desfazer o último commit** (`Ctrl+Alt+Z`, botão abaixo do Commit): roda `git reset --soft HEAD~1`. O commit sai da branch, as alterações dele continuam em stage e a mensagem volta para a caixa de commit (se ela estiver vazia). Fica bloqueado quando o commit já existe em uma branch remota (desfazer exigiria `push --force`), quando é o primeiro commit, quando é um merge e durante merge, cherry-pick ou revert. Nada é perdido: o commit continua no reflog.
 
 **Corrigir o último commit** (`Ctrl+Alt+E`, botão abaixo do Commit e botão **Corrigir commit…** nos detalhes do aba Gráfico): abre uma janela com a mensagem do último commit para editar e a lista dos arquivos em stage, que entram no commit (`git commit --amend`). O hash muda e o commit antigo continua no Reflog. Mesmas travas do desfazer: bloqueado quando o commit já está numa branch remota (exigiria `push --force`), em merge e durante merge, cherry-pick ou revert. Para mudar um commit mais antigo que ainda não foi enviado, use **Desfazer até aqui** e commite de novo (editar commits antigos pede rebase, fora do escopo).
+
+**Rebase interativo** (`Ctrl+Alt+R`, menu **⚙ Ferramentas**): lista os commits locais da branch atual, do mais antigo (no topo) para o mais novo. Para cada um escolha **Manter**, **Mudar mensagem**, **Parar para editar**, **Juntar (squash)**, **Juntar sem a mensagem (fixup)** ou **Descartar**, e use **▲ Subir** / **▼ Descer** para reordenar. **Iniciar rebase** pede confirmação e roda `git rebase --interactive`; o gitprism escreve a lista de passos e nenhum editor abre. O primeiro commit que fica não pode ser squash nem fixup, e o botão só habilita quando o plano muda alguma coisa. Só entram commits que ainda não existem em nenhuma branch remota (o mesmo limite de **Corrigir o último commit**, já que reescrever commits enviados exigiria `push --force`); a lista termina no primeiro merge. Exige branch (não HEAD desanexado) e árvore sem alterações staged/não staged. Se um passo der conflito, ou se você marcou **Parar para editar**, aparece a faixa do topo com **Continuar** e **Abortar**; em conflito use **Resolver conflitos…** (num rebase, "atual" é a base sobre a qual seus commits estão sendo reaplicados e "recebida" é o seu commit). Num commit parado para edição, **Corrigir último commit** e novos commits funcionam normalmente. Mudar mensagem roda `git commit --amend -F` no passo, então os hooks rodam. **Abortar** volta a branch ao estado de antes; depois de concluir, os commits antigos continuam no Reflog.
+
+**Bisect guiado** (`Ctrl+Alt+G`, menu **⚙ Ferramentas**): informe um commit **ruim** (onde o problema existe, normalmente `HEAD`) e um commit **bom** mais antigo (branch, tag, hash ou `HEAD~20`). **Iniciar busca** roda `git bisect start` e troca para um commit do meio; teste o código e responda **✔ Está bom**, **✖ Está ruim** ou **⤼ Pular** (`git bisect good|bad|skip`). A janela mostra o commit atual, quantos faltam testar, e a lista das respostas; no fim aparece o primeiro commit ruim, que pode ser copiado. **■ Encerrar** roda `git bisect reset` e volta para a branch de onde a busca começou. A busca troca de commit a cada passo, então exige árvore sem alterações staged/não staged e nenhuma operação em andamento (a janela explica o motivo quando bloqueia); durante a busca o HEAD fica desanexado. O estado vem do próprio git: se você fechar a janela ou o gitprism, abra o Bisect de novo para continuar. O gitprism não executa comandos de teste por conta própria (não usa `bisect run`).
+
+**Usuário do git** (`Ctrl+Alt+U`, menu **⚙ Ferramentas**): mostra e edita `user.name` e `user.email` só deste repositório (`git config --local`), com o valor global como sugestão e o aviso de quem será o autor dos próximos commits (ou que o git vai recusar commits se nada estiver configurado). **Salvar neste repositório** valida o e-mail (formato `nome@dominio`) e recusa quebras de linha; **Usar a configuração global** remove os valores locais depois de confirmar. A configuração global nunca é alterada e commits já feitos não mudam.
 
 **Reflog** (`Ctrl+Shift+R`): lista onde o HEAD já esteve (commit, checkout, reset, merge…). **Voltar a este estado…** roda `git reset --keep`: move a branch atual para o commit e preserva as alterações locais; se alguma seria sobrescrita, o git recusa e nada muda. O gitprism nunca usa `reset --hard`. **Criar branch aqui…** cria uma branch no commit sem mexer na atual. É a forma de recuperar commits que "sumiram".
 
@@ -168,13 +185,23 @@ O menu também tem **Atualizar automaticamente** (ligado por padrão): a lista d
 
 **Busca no histórico:** o campo no topo da aba filtra por Mensagem, Autor (nome ou e-mail), Hash (prefixo hexadecimal de 4 a 64 caracteres) ou Arquivo (caminho literal, sem seguir renomeações). Mensagem e Autor ignoram maiúsculas e tratam o texto como literal. A busca roda 300 ms após a última tecla, em thread, e mantém a paginação de 200 commits. Trocar de branch limpa o filtro.
 
+**Lista de alterações:** cada arquivo mostra uma etiqueta colorida de status (`M` modificado, `A` novo, `D` apagado, `R` renomeado, `?` não rastreado, `!` conflito), o nome em destaque com a pasta em cinza ao lado, e `+N −N` com as linhas adicionadas e removidas (`bin` para binários; arquivos não rastreados contam as linhas do arquivo, até 512 KB). A caixa à esquerda de cada arquivo faz stage/unstage com um clique. Ao passar o mouse na linha aparecem os botões **↗** abrir, **⧉** copiar caminho e **⌫** descartar (em arquivos não rastreados, **⊘** ignorar). Os títulos dos grupos têm o link **Stage tudo** / **Unstage tudo**, que age só naquele grupo. Acima da lista, uma linha resume o total (`5 arquivos · 2 em stage · +34 −12`), e o botão **⋯** expande ou recolhe os grupos e abre **Limpar arquivos não rastreados…**.
+
+**Commit:** abaixo da mensagem, o contador mostra o tamanho do assunto (`Assunto: 23/72`, com aviso acima de 72) e quantos arquivos estão em stage. O botão **▾** ao lado de Commit tem **Commit e push** (`Ctrl+Shift+Enter`: faz o commit e, se der certo, o push; sem upstream pede confirmação como o push normal), **Corrigir último commit…**, **Desfazer último commit** e **Reaproveitar mensagem anterior** (as últimas 10 mensagens do histórico).
+
+**Stage por trecho e por linha:** num arquivo modificado, os botões **＋ Trecho** (`Ctrl+Alt+H`) e **＋ Linhas** (`Ctrl+Alt+J`) acima do diff fazem stage só do trecho (hunk) sob o cursor ou só das linhas selecionadas; a barra azul na margem do diff marca o trecho ativo e o indicador diz `Trecho 2 de 5`. Em arquivo que já está em stage os mesmos botões viram **－** e tiram o trecho ou as linhas do stage. É um `git apply --cached` de um patch montado a partir do diff; a árvore de trabalho nunca é alterada. O diff é lido de novo antes de aplicar e, se o arquivo mudou desde que foi exibido, nada é aplicado. Não vale para arquivos binários, renomeados, não rastreados nem para diffs truncados (faça o stage do arquivo inteiro), e a seleção precisa ficar dentro de um só trecho. Arquivos com quebra de linha CRLF podem ser recusados pelo git.
+
+**Ignorar (`.gitignore`):** no menu de contexto de um arquivo não rastreado, **Ignorar este arquivo**, **Ignorar todos os arquivos com esta extensão** e **Ignorar a pasta deste arquivo** acrescentam a regra ao `.gitignore` da raiz (criado se não existir; regra repetida não duplica, nomes com `#`, `[`, `*` ou espaço são escapados). Depois o gitprism confere com `git check-ignore` e avisa se outra regra ainda libera o arquivo.
+
+**Limpar não rastreados** (`Ctrl+Alt+X`, botão **⋯**): lista os arquivos que o git não conhece e não estão no `.gitignore`, todos marcados; **Mover para a lixeira** manda os marcados para a lixeira do sistema (dá para recuperar de lá) e remove as pastas que ficarem vazias. O gitprism não apaga arquivos: se a lixeira recusar um, ele diz qual. Só entram arquivos que ainda são não rastreados no momento de limpar.
+
 **Filtro de arquivos:** o campo acima da lista de alterações (`Ctrl+F`) mostra só os arquivos cujo caminho contém o texto, sem diferenciar maiúsculas; `Esc` limpa.
 
 **Busca no diff:** `Ctrl+Shift+F` abre a barra no painel de diff, com contagem (`3 de 12`) e destaque de todas as ocorrências.
 
 Sem display (por exemplo SSH sem `-X` ou contêiner), o gitprism imprime `gitprism: nenhum display gráfico disponível (defina DISPLAY ou WAYLAND_DISPLAY). Execute em uma sessão gráfica.` e sai com código 1. Fora de um repositório git, sai com código 2.
 
-Fora do escopo: rebase. O gitprism nunca usa `--force`, `--no-verify`, `git branch -D` nem `reset --hard`; `--amend` só aparece em **Corrigir o último commit**, e nunca em commit já enviado.
+Fora do escopo: rebase de commits que já foram enviados a um remote, e `bisect run`. O gitprism nunca usa `--force`, `--no-verify`, `git branch -D` nem `reset --hard`; `--amend` só aparece em **Corrigir o último commit** e no **Rebase interativo**, e nunca em commit já enviado.
 
 ## Desenvolvimento
 

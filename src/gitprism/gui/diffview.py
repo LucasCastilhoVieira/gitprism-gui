@@ -74,11 +74,18 @@ class DiffView(QPlainTextEdit):
         self._lines: list[RenderedLine] = []
         self._digits = 0
         self._single_column = False
+        self._active: tuple[int, int] | None = None
         self._gutter = _Gutter(self)
         self.blockCountChanged.connect(lambda _n: self._update_margins())
         self.updateRequest.connect(self._on_update_request)
         appearance().changed.connect(self._restyle)
         self.show_info(placeholder)
+
+    def set_active_range(self, lines: tuple[int, int] | None) -> None:
+        """Mark display lines `first..last` with a bar in the gutter (the hunk being edited)."""
+        if lines != self._active:
+            self._active = lines
+            self._gutter.update()
 
     def gutter_width(self) -> int:
         if not self._digits:
@@ -127,6 +134,8 @@ class DiffView(QPlainTextEdit):
                 }.get(line.kind)
                 if background is not None:
                     painter.fillRect(0, top, width, height, QColor(background))
+                if self._active is not None and self._active[0] <= index <= self._active[1]:
+                    painter.fillRect(0, top, 3, height, QColor(theme.primary_bg))
                 painter.setPen(QColor(colors.gutter_fg))
                 align = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
                 if line.old_no is not None:
@@ -215,6 +224,7 @@ class DiffView(QPlainTextEdit):
             cursor.insertText(line.text[start:end], self._run_format(base, line, role, word, theme))
 
     def _render(self) -> None:
+        self._active = None
         theme = current_theme()
         # Diff background and default text come from the theme, not the system palette.
         self.setStyleSheet(

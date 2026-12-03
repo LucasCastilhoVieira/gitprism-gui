@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from gitprism.git.errors import GitCommandError, GitPrismError
-from gitprism.git.integration import IntegrationService
+from gitprism.git.integration import IntegrationService, Operation
 from gitprism.git.runner import REMOTE_TIMEOUT, GitRunner
 
 _FIELD_SEP = "\x1f"
@@ -57,7 +57,9 @@ class AmendService:
         head = self._runner.run(["rev-parse", "--verify", "--quiet", "HEAD"], ok_codes=(0, 1))
         if head.returncode != 0:
             return MSG_NO_COMMITS
-        if self._integration.in_progress() is not None:
+        running = self._integration.in_progress()
+        # A rebase stopped on an `edit` step is exactly when amending HEAD is wanted.
+        if running is not None and running is not Operation.REBASE:
             return MSG_IN_PROGRESS
         line = self._runner.run(["rev-list", "--parents", "--max-count=1", "HEAD", "--"]).stdout
         if len(line.split()) - 1 > 1:

@@ -37,6 +37,11 @@ def banner_text(operation: Operation, conflicts: int) -> str:
             f"{operation.label} em andamento: {conflicts} arquivo(s) em conflito. Use Resolver "
             "conflitos (ou edite o arquivo e clique em Marcar resolvido) e depois em Continuar."
         )
+    if operation is Operation.REBASE:
+        return (
+            "Rebase em andamento, parado em um commit. Se foi marcado para edição, altere o "
+            "que precisar (Corrigir último commit, ou novos commits) e clique em Continuar."
+        )
     return f"{operation.label} em andamento: conflitos resolvidos. Clique em Continuar."
 
 
@@ -114,15 +119,10 @@ class IntegrationController(QObject):
         self.button = QToolButton(parent)
         self.button.setText("⚙ Ferramentas ▾")
         self.button.setAccessibleName("Ferramentas")
-        self.button.setToolTip("Cherry-pick, merge com prévia e operação em andamento")
+        self.button.setToolTip("Ferramentas por grupo (Ctrl+Shift+T: todas; Ctrl+K: buscar)")
         self.button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         menu = QMenu(self.button)
         menu.setToolTipsVisible(True)
-        menu.addAction(self.cherry_pick_action)
-        menu.addAction(self.merge_action)
-        self.tools_separator = menu.addSeparator()
-        menu.addAction(self.continue_action)
-        menu.addAction(self.abort_action)
         self.button.setMenu(menu)
         self.menu = menu
 
@@ -243,7 +243,7 @@ class IntegrationController(QObject):
         if not isinstance(value, Outcome):
             return
         self._set_status(value.message)
-        if value.kind is OutcomeKind.CONFLICTS:
+        if value.kind is not OutcomeKind.DONE:
             self._show_changes()
 
     def _run(self, name: str, fn: Callable[[], Outcome]) -> bool:

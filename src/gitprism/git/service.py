@@ -383,6 +383,21 @@ class GitService:
         self._runner.run(["commit", "-m", message], timeout=REMOTE_TIMEOUT)
         return self._runner.run(["rev-parse", "--short", "HEAD"]).stdout.strip()
 
+    def recent_messages(self, limit: int = 10) -> list[str]:
+        """Full messages of the latest commits (newest first, repeated ones dropped)."""
+        result = self._runner.run(
+            ["log", "-z", "--format=%B", f"--max-count={limit * 2}", "HEAD", "--"],
+            ok_codes=(0, 128),
+        )
+        seen: set[str] = set()
+        messages: list[str] = []
+        for record in result.stdout.split("\0"):
+            message = record.strip()
+            if message and message not in seen:
+                seen.add(message)
+                messages.append(message)
+        return messages[:limit]
+
     def branches(self) -> list[Branch]:
         output = self._runner.run(
             ["for-each-ref", "--sort=refname", "--format=%(HEAD)%09%(refname:short)", "refs/heads"]
