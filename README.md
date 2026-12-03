@@ -7,7 +7,7 @@ Interface gráfica desktop (PySide6/Qt 6), no estilo do gitk, para controlar ope
 Requer Python 3.10+, git 2.23+ e uma sessão gráfica (X11 ou Wayland no Linux).
 
 ```bash
-pipx install git+https://github.com/LucasCastilhoVieira/gitprism.git
+pipx install git+https://github.com/LucasCastilhoVieira/gitprism-gui.git
 ```
 
 Pronto: o comando `gitprism` fica disponível em qualquer terminal, sem ativar ambiente virtual. Para atualizar para a versão mais nova: `pipx upgrade gitprism`. Para remover: `pipx uninstall gitprism`.
