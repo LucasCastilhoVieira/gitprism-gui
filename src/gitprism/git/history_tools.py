@@ -109,6 +109,22 @@ class CompareResult:
 
 
 @dataclass(frozen=True)
+class Divergence:
+    """How two refs split: commits only on each side and their common ancestor."""
+
+    left: str  # full hash
+    right: str  # full hash
+    only_left: frozenset[str]
+    only_right: frozenset[str]
+    left_count: int  # real totals (the sets stop at MAX_DIVERGENCE)
+    right_count: int
+    base: str | None  # merge base; None when the histories are unrelated
+
+
+MAX_DIVERGENCE = 5000
+
+
+@dataclass(frozen=True)
 class FileContent:
     text: str
     binary: bool = False
@@ -355,6 +371,28 @@ class HistoryTools:
             int(left_count or 0),
             int(right_count or 0),
             tuple(files),
+        )
+
+    def divergence(self, left: str, right: str) -> Divergence:
+        """Commits only in `left`, only in `right`, and the merge base (read-only)."""
+        a, b = self.resolve_ref(left), self.resolve_ref(right)
+        span = f"{a}...{b}"
+        out = self._runner.run(
+            ["rev-list", "--left-right", f"--max-count={MAX_DIVERGENCE}", span, "--"],
+            timeout=SEARCH_TIMEOUT,
+        ).stdout.split()
+        only_left = frozenset(
+            h[1:] for h in out if h.startswith("<") and is_valid_commit_hash(h[1:])
+        )
+        only_right = frozenset(
+            h[1:] for h in out if h.startswith(">") and is_valid_commit_hash(h[1:])
+        )
+        counts = self._runner.run(["rev-list", "--left-right", "--count", span, "--"]).stdout
+        left_count, _, right_count = counts.strip().partition("\t")
+        found = self._runner.run(["merge-base", a, b], ok_codes=(0, 1)).stdout.strip()
+        base = found if is_valid_commit_hash(found) else None
+        return Divergence(
+            a, b, only_left, only_right, int(left_count or 0), int(right_count or 0), base
         )
 
     def compare_diff(self, left_hash: str, right_hash: str, stat: FileStat | None) -> DiffResult:

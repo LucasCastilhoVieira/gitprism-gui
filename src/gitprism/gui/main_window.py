@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSplitter,
+    QStackedWidget,
     QStatusBar,
     QTabWidget,
     QToolBar,
@@ -28,19 +29,24 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from gitprism.git.amend import AmendService
 from gitprism.git.conflicts import ConflictService
 from gitprism.git.integration import IntegrationService
 from gitprism.git.models import Branch, DiffResult, FileChange, Group, StatusSnapshot
 from gitprism.git.service import GitService
 from gitprism.gui import dialogs, shortcuts
 from gitprism.gui.action_bars import action_bar, action_button
+from gitprism.gui.amend_ui import AmendController
 from gitprism.gui.appearance import MODE_LABELS, MODE_SHORT, MODES, appearance
 from gitprism.gui.auto_refresh import AutoRefresher
+from gitprism.gui.commit_graph_panel import CommitGraphPanel
+from gitprism.gui.commit_graph_ui import CommitGraphController
 from gitprism.gui.conflict_ui import ConflictController
 from gitprism.gui.daily_actions import DailyActions
 from gitprism.gui.dialogs import NewBranchDialog
 from gitprism.gui.diff_format import MSG_LOADING, MSG_NO_SELECTION
 from gitprism.gui.diff_search import DiffPane, DiffSearchBar
+from gitprism.gui.edit_ui import EditController
 from gitprism.gui.files_panel import FilesPanel
 from gitprism.gui.history_controller import HistoryController
 from gitprism.gui.history_panel import HistoryPanel
@@ -53,6 +59,7 @@ from gitprism.gui.repo_windows import RecentRepos, RepoWindows
 from gitprism.gui.repos_panel import RepoInfo, ReposPanel, read_repo_info
 from gitprism.gui.state import (
     TAB_CHANGES,
+    TAB_GRAPH,
     TAB_HISTORY,
     TAB_ISSUES,
     TAB_REPOS,
@@ -158,6 +165,9 @@ class MainWindow(QMainWindow):
         self.repos_tab_action = act(
             "repos_tab", "Repositórios", lambda: self.tabs.setCurrentIndex(TAB_REPOS)
         )
+        self.graph_tab_action = act(
+            "graph_tab", "Gráfico", lambda: self.tabs.setCurrentIndex(TAB_GRAPH)
+        )
         self.next_tab_action = act("next_tab", "Próxima aba", lambda: self._cycle_tab(1))
         self.previous_tab_action = act("previous_tab", "Aba anterior", lambda: self._cycle_tab(-1))
         self.branch_menu_action = act("branch_menu", "Branches", self._open_branch_menu)
@@ -183,6 +193,7 @@ class MainWindow(QMainWindow):
             self.history_tab_action,
             self.issues_tab_action,
             self.repos_tab_action,
+            self.graph_tab_action,
             self.next_tab_action,
             self.previous_tab_action,
             self.branch_menu_action,
@@ -258,7 +269,9 @@ class MainWindow(QMainWindow):
         self.diff_view = self.diff_pane.view
         self.changes_splitter = QSplitter(Qt.Orientation.Horizontal, self)
         self.changes_splitter.addWidget(left)
-        self.changes_splitter.addWidget(self.diff_pane)
+        self.diff_stack = QStackedWidget(self)
+        self.diff_stack.addWidget(self.diff_pane)
+        self.changes_splitter.addWidget(self.diff_stack)
         self.changes_splitter.setSizes([385, 715])
 
         self.history = HistoryPanel(self)
@@ -269,6 +282,8 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.issues_panel, "Issues")
         self.repos_panel = ReposPanel(self)
         self.tabs.addTab(self.repos_panel, "Repositórios")
+        self.graph_panel = CommitGraphPanel(self)
+        self.tabs.addTab(self.graph_panel, "Gráfico")
         central = QWidget(self)
         central_layout = QVBoxLayout(central)
         central_layout.setContentsMargins(0, 0, 0, 0)
@@ -288,6 +303,29 @@ class MainWindow(QMainWindow):
         self._diff_timer.timeout.connect(lambda: self.diff_view.show_info(MSG_LOADING))
         self.history_ctl = HistoryController(
             self._service, self.tasks, self.history, self.report_error, self.set_status, self
+        )
+        self.edit = EditController(
+            self,
+            root=self._service.root,
+            stack=self.diff_stack,
+            diff_page=self.diff_pane,
+            files=self.files,
+            tasks=self.tasks,
+            current_tab=self.tabs.currentIndex,
+            confirm=lambda text, accept, cancel: self.ask_confirmation(self, text, accept, cancel),
+            set_status=self.set_status,
+            after_save=self.refresh_status,
+        )
+        for action in (self.edit.action, self.edit.save_action):
+            self.addAction(action)
+        self.tabs.currentChanged.connect(lambda _i: self.edit.update_state())
+        self.graph_ctl = CommitGraphController(
+            self._service, self.tasks, self.graph_panel, self.report_error, self
+        )
+        self.graph_panel.status_message.connect(self.set_status)
+        self.graph_panel.amend_requested.connect(lambda: self.amend.open())
+        self.graph_panel.compare_files_requested.connect(
+            lambda left, right: self.history_tools.open_compare_with(left, right)
         )
         self.daily = DailyActions(
             self,
@@ -334,6 +372,8 @@ class MainWindow(QMainWindow):
         )
         for action in self.repo.actions:
             self.addAction(action)
+        self.graph_panel.branch_requested.connect(self.repo.branch_here)
+        self.graph_panel.tag_requested.connect(self.repo.tag_here)
         self.history.set_context_actions(
             (
                 *self.history.context_actions,
@@ -359,6 +399,7 @@ class MainWindow(QMainWindow):
             self.history_tools.compare_action,
             self.history_tools.reflog_action,
             self.history_tools.undo_action,
+            self.amend.action,
         ):
             menu.insertAction(self.integration.tools_separator, action)
         menu.addSeparator()
@@ -397,6 +438,16 @@ class MainWindow(QMainWindow):
             restore_message=self._restore_commit_message,
             show_changes=lambda: self.tabs.setCurrentIndex(TAB_CHANGES),
         )
+        self.amend = AmendController(
+            self,
+            service=AmendService(self._service.runner),
+            tasks=self.tasks,
+            write=self._write,
+            set_status=self.set_status,
+            report=self.report_error,
+            snapshot=lambda: self._snapshot,
+        )
+        self.addAction(self.amend.action)
         self.conflicts = ConflictController(
             self,
             service=ConflictService(self._service.runner),
@@ -487,6 +538,8 @@ class MainWindow(QMainWindow):
         if self.tasks.write_busy:
             self.set_status(MSG_SWITCH_BUSY)
             return None
+        if self.edit.has_unsaved and not self.edit.close():
+            return None
         if self.commit_box.toPlainText().strip():
             question = MSG_SWITCH_MESSAGE.format(name=service.root.name)
             if not self.ask_confirmation(self, question, "Trocar", "Cancelar"):
@@ -569,6 +622,7 @@ class MainWindow(QMainWindow):
             action_bar(
                 self.diff_pane,
                 [
+                    action_button(self.edit.action, self),
                     action_button(self.previous_file_action, self),
                     action_button(self.next_file_action, self),
                 ],
@@ -603,6 +657,7 @@ class MainWindow(QMainWindow):
         nav.add_trailing(action_button(self.history_tools.blame_action, self))
         nav.add_trailing(action_button(self.history_tools.file_version_action, self))
         self._commit_layout.addWidget(action_button(self.history_tools.undo_action, self))
+        self._commit_layout.addWidget(action_button(self.amend.action, self))
         nav.add_trailing(action_button(self.find_in_diff_action, self))
 
     def _build_status_bar(self) -> None:
@@ -672,8 +727,11 @@ class MainWindow(QMainWindow):
         self.tasks.read("branches", self._service.branches, self._on_branches, self._on_read_error)
         self.integration.refresh()
         self.history_ctl.mark_stale()
+        self.graph_ctl.mark_stale()
         if self.tabs.currentIndex() == TAB_HISTORY:
             self.history_ctl.reload()
+        elif self.tabs.currentIndex() == TAB_GRAPH:
+            self.graph_ctl.reload()
 
     def refresh_status(self) -> None:
         """Lighter refresh after a file edit: status, diff and operation banner."""
@@ -764,6 +822,8 @@ class MainWindow(QMainWindow):
             self.issues.on_shown()
         elif index == TAB_REPOS:
             self.reload_repos()
+        elif index == TAB_GRAPH and self.graph_ctl.stale:
+            self.graph_ctl.reload()
 
     def _cycle_tab(self, delta: int) -> None:
         self.tabs.setCurrentIndex((self.tabs.currentIndex() + delta) % self.tabs.count())
@@ -776,7 +836,7 @@ class MainWindow(QMainWindow):
 
     def _step_file(self, delta: int) -> None:
         """Alt+Down/Alt+Up: next/previous file of the active tab."""
-        if self.tabs.currentIndex() in (TAB_ISSUES, TAB_REPOS):
+        if self.tabs.currentIndex() in (TAB_ISSUES, TAB_REPOS, TAB_GRAPH):
             return
         if self.tabs.currentIndex() == TAB_HISTORY:
             if delta > 0:
@@ -800,6 +860,8 @@ class MainWindow(QMainWindow):
             self.issues_panel.focus_filter()
         elif self.tabs.currentIndex() == TAB_REPOS:
             self.repos_panel.focus_filter()
+        elif self.tabs.currentIndex() == TAB_GRAPH:
+            self.graph_panel.focus_filter()
         else:
             self.files.focus_filter()
 
@@ -1037,9 +1099,14 @@ class MainWindow(QMainWindow):
         self.integration.update_state()
         self.repo.update_state()
         self.history_tools.update_state()
+        self.amend.update_state()
+        self.edit.update_state()
         self.conflicts.update_state()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - Qt API
+        if self.edit.has_unsaved and not self.edit.close():
+            event.ignore()
+            return
         wait_ms = READ_SHUTDOWN_WAIT_MS
         if self.tasks.write_busy:
             question = "Há uma operação em andamento. Sair mesmo assim?"

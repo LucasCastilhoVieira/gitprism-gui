@@ -76,6 +76,7 @@ SHORTCUTS: tuple[Shortcut, ...] = (
     _s("history_tab", (GENERAL,), ("Ctrl+2",), "Aba Histórico", "Aba Histórico"),
     _s("issues_tab", (GENERAL,), ("Ctrl+3",), "Aba Issues", "Aba Issues"),
     _s("repos_tab", (GENERAL,), ("Ctrl+4",), "Aba Repositórios", "Aba Repositórios"),
+    _s("graph_tab", (GENERAL,), ("Ctrl+5",), "Aba Gráfico", "Aba Gráfico"),
     _s("next_tab", (GENERAL,), ("Ctrl+Tab",), "Próxima aba", "Próxima aba"),
     _s("previous_tab", (GENERAL,), ("Ctrl+Shift+Tab",), "Aba anterior", "Aba anterior"),
     _s("branch_menu", (GENERAL,), ("Ctrl+B",), "Menu de branches", "Trocar de branch"),
@@ -142,6 +143,13 @@ SHORTCUTS: tuple[Shortcut, ...] = (
         ("Ctrl+Alt+Z",),
         "Desfazer o último commit (as alterações ficam em stage)",
         "Desfazer último commit",
+    ),
+    _s(
+        "amend_commit",
+        (GENERAL,),
+        ("Ctrl+Alt+E",),
+        "Corrigir o último commit (mensagem e arquivos em stage), se ainda não foi enviado",
+        "Corrigir último commit",
     ),
     _s(
         "reflog",
@@ -217,6 +225,20 @@ SHORTCUTS: tuple[Shortcut, ...] = (
         ("Ctrl+O",),
         "Abrir o arquivo selecionado no aplicativo padrão",
         "Abrir o arquivo no aplicativo padrão",
+    ),
+    _s(
+        "edit_file",
+        (CHANGES,),
+        ("Ctrl+E",),
+        "Editar o arquivo selecionado aqui mesmo (de novo: voltar ao diff)",
+        "Editar o arquivo",
+    ),
+    _s(
+        "save_file",
+        (CHANGES,),
+        ("Ctrl+S",),
+        "Salvar o arquivo em edição",
+        "Salvar o arquivo",
     ),
     _s(
         "copy_path",

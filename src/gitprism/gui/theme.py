@@ -86,6 +86,12 @@ class Theme:
     def lane_color(self, index: int) -> str:
         return self.graph[index % len(self.graph)]
 
+    def branch_color(self, index: int) -> str:
+        """Color of a named branch; `index < 0` (no branch) is gray. Skips the palette's gray."""
+        if index < 0:
+            return self.text_secondary
+        return self.graph[index % (len(self.graph) - 1)]
+
     def status_color(self, status: str) -> str:
         return self.status.get(status, self.text_secondary)
 

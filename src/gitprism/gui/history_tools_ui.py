@@ -357,6 +357,28 @@ class HistoryToolsController(QObject):
             lambda exc: self._report("Falha ao listar as referências", exc),
         )
 
+    def open_compare_with(self, left: str, right: str) -> None:
+        """Compare dialog already filled with `left` and `right` (from the graph tab)."""
+        if not self.compare_action.isEnabled():
+            return
+
+        def show(refs: list[RefChoice]) -> None:
+            if self.compare_dialog is None:
+                self.compare_dialog = CompareDialog(
+                    self._parent, tasks=self._tasks, tools=self._tools
+                )
+            self.compare_dialog.set_refs(refs, left, right)
+            self.compare_dialog.show()
+            self.compare_dialog.raise_()
+            self.compare_dialog.compare()
+
+        self._tasks.read(
+            "compare_ref_list",
+            self._tools.list_refs,
+            show,
+            lambda exc: self._report("Falha ao listar as referências", exc),
+        )
+
     def _show_compare(self, refs: list[RefChoice]) -> None:
         if self.compare_dialog is None:
             self.compare_dialog = CompareDialog(self._parent, tasks=self._tasks, tools=self._tools)

@@ -374,9 +374,11 @@ def test_ctrl_tab_cycles_tabs(
     window.next_tab_action.trigger()
     assert window.tabs.currentIndex() == 3
     window.next_tab_action.trigger()
+    assert window.tabs.currentIndex() == 4
+    window.next_tab_action.trigger()
     assert window.tabs.currentIndex() == 0
     window.previous_tab_action.trigger()
-    assert window.tabs.currentIndex() == 3
+    assert window.tabs.currentIndex() == 4
     window.changes_tab_action.trigger()
     assert window.tabs.currentIndex() == 0
     settle(qtbot, window)

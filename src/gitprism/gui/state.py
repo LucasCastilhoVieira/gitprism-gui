@@ -11,6 +11,7 @@ TAB_CHANGES = 0
 TAB_HISTORY = 1
 TAB_ISSUES = 2
 TAB_REPOS = 3
+TAB_GRAPH = 4
 MAX_STATUS_OUTPUT_CHARS = 200
 MSG_NOTHING_STAGED = "Nada staged para commitar"
 MSG_MESSAGE_REQUIRED = "A mensagem de commit é obrigatória"

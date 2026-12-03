@@ -28,7 +28,7 @@ HELP_TEXT = (
     + """
 
 Fora do escopo
-  rebase, push --force, --no-verify, --amend e git branch -D."""
+  rebase, push --force, --no-verify e git branch -D."""
 )
 
 

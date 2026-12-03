@@ -126,8 +126,9 @@ class RepoActions(QObject):
 
         self._write("fetch", run, done, label="fetch")
 
-    def branch_here(self) -> None:
-        commit = self._selected_commit()
+    def branch_here(self, commit: Commit | None = None) -> None:
+        """`commit` comes from the graph tab; by default the History selection."""
+        commit = commit or self._selected_commit()
         if commit is None or self._tasks.write_busy:
             return
         answer = self._ask_name(
@@ -146,8 +147,9 @@ class RepoActions(QObject):
             label="criar branch",
         )
 
-    def tag_here(self) -> None:
-        commit = self._selected_commit()
+    def tag_here(self, commit: Commit | None = None) -> None:
+        """`commit` comes from the graph tab; by default the History selection."""
+        commit = commit or self._selected_commit()
         if commit is None or self._tasks.write_busy:
             return
         answer = self._ask_name(

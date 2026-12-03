@@ -41,7 +41,7 @@ Dentro de qualquer repositório git:
 gitprism
 ```
 
-A janela tem a barra de ferramentas (branch, Nova branch, Atualizar, Pull `--ff-only`, Fetch, Push, Repositórios, Ferramentas, Abrir pasta, Tema e Atalhos) e quatro abas: **Alterações** (arquivos agrupados, mensagem de commit e diff), **Histórico** (commits, detalhes e diff do commit, carregados 200 por vez), **Issues** (issues do GitHub ou GitLab do repositório) e **Repositórios** (repositórios recentes, para trocar). Toda ação com atalho também tem um botão visível: Abrir, Copiar caminho e Descartar abaixo da lista de arquivos; Anterior, Próximo e Buscar no diff acima do diff; Copiar hash e Hash curto acima dos detalhes do commit; Todos os arquivos na barra do diff do histórico. O botão **? Atalhos** (`F1`) mostra todos os atalhos.
+A janela tem a barra de ferramentas (branch, Nova branch, Atualizar, Pull `--ff-only`, Fetch, Push, Repositórios, Ferramentas, Abrir pasta, Tema e Atalhos) e cinco abas: **Alterações** (arquivos agrupados, mensagem de commit e diff), **Histórico** (commits, detalhes e diff do commit, carregados 200 por vez), **Issues** (issues do GitHub ou GitLab do repositório), **Repositórios** (repositórios recentes, para trocar) e **Gráfico** (os commits desenhados como linhas de branches). Toda ação com atalho também tem um botão visível: Abrir, Copiar caminho e Descartar abaixo da lista de arquivos; Anterior, Próximo e Buscar no diff acima do diff; Copiar hash e Hash curto acima dos detalhes do commit; Todos os arquivos na barra do diff do histórico. O botão **? Atalhos** (`F1`) mostra todos os atalhos.
 
 **Tema:** o botão **◐ Tema** escolhe entre Seguir o sistema, Claro e Escuro (cores inspiradas no VS Code Light+ / Dark+). A escolha fica salva entre execuções.
 
@@ -54,7 +54,7 @@ Os atalhos vêm de uma tabela única (`src/gitprism/gui/shortcuts.py`), que tamb
 | Atalho | Ação |
 |--------|------|
 | `F5` / `Ctrl+R` | atualizar |
-| `Ctrl+1` / `Ctrl+2` / `Ctrl+3` / `Ctrl+4` | aba Alterações / Histórico / Issues / Repositórios |
+| `Ctrl+1` / `Ctrl+2` / `Ctrl+3` / `Ctrl+4` / `Ctrl+5` | aba Alterações / Histórico / Issues / Repositórios / Gráfico |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | próxima / anterior aba |
 | `Ctrl+B` | menu de branches |
 | `Ctrl+Shift+N` | nova branch |
@@ -78,6 +78,8 @@ Os atalhos vêm de uma tabela única (`src/gitprism/gui/shortcuts.py`), que tamb
 | `Ctrl+Alt+C` | copiar o caminho do arquivo selecionado (também na lista de arquivos do commit) |
 | `Ctrl+Shift+Delete` | descartar as alterações do arquivo selecionado (com confirmação) |
 | `Ctrl+O` | abrir o arquivo selecionado no aplicativo padrão |
+| `Ctrl+E` | editar o arquivo selecionado aqui mesmo, no lugar do diff (de novo: voltar ao diff) |
+| `Ctrl+S` | salvar o arquivo em edição |
 | `Ctrl+Alt+B` | blame: autor de cada linha do arquivo selecionado (também na aba Histórico) |
 
 **Histórico**
@@ -109,6 +111,7 @@ O menu de contexto da lista de commits tem "Copiar hash", "Copiar hash curto", "
 | `Ctrl+Shift+B` | gerenciar branches: trocar, renomear, apagar e criar a partir de remota |
 | `Ctrl+Shift+G` | fetch de todos os remotes |
 | `Ctrl+Alt+Z` | desfazer o último commit (as alterações ficam em stage) |
+| `Ctrl+Alt+E` | corrigir o último commit (mensagem e arquivos em stage), se ainda não foi enviado |
 | `Ctrl+Shift+R` | reflog: onde o HEAD já esteve, para voltar a um estado |
 | `Ctrl+Shift+D` | comparar duas branches, tags ou commits |
 | `Ctrl+Shift+E` | resolver conflitos de merge dentro do gitprism |
@@ -129,6 +132,8 @@ O menu também tem **Atualizar automaticamente** (ligado por padrão): a lista d
 
 **Desfazer o último commit** (`Ctrl+Alt+Z`, botão abaixo do Commit): roda `git reset --soft HEAD~1`. O commit sai da branch, as alterações dele continuam em stage e a mensagem volta para a caixa de commit (se ela estiver vazia). Fica bloqueado quando o commit já existe em uma branch remota (desfazer exigiria `push --force`), quando é o primeiro commit, quando é um merge e durante merge, cherry-pick ou revert. Nada é perdido: o commit continua no reflog.
 
+**Corrigir o último commit** (`Ctrl+Alt+E`, botão abaixo do Commit e botão **Corrigir commit…** nos detalhes do aba Gráfico): abre uma janela com a mensagem do último commit para editar e a lista dos arquivos em stage, que entram no commit (`git commit --amend`). O hash muda e o commit antigo continua no Reflog. Mesmas travas do desfazer: bloqueado quando o commit já está numa branch remota (exigiria `push --force`), em merge e durante merge, cherry-pick ou revert. Para mudar um commit mais antigo que ainda não foi enviado, use **Desfazer até aqui** e commite de novo (editar commits antigos pede rebase, fora do escopo).
+
 **Reflog** (`Ctrl+Shift+R`): lista onde o HEAD já esteve (commit, checkout, reset, merge…). **Voltar a este estado…** roda `git reset --keep`: move a branch atual para o commit e preserva as alterações locais; se alguma seria sobrescrita, o git recusa e nada muda. O gitprism nunca usa `reset --hard`. **Criar branch aqui…** cria uma branch no commit sem mexer na atual. É a forma de recuperar commits que "sumiram".
 
 **Blame** (`Ctrl+Alt+B`, botão **☰ Blame**): mostra, linha a linha, commit, autor e data (a coluna do commit alterna de cor a cada bloco). Na aba Alterações usa o arquivo no disco, então linhas ainda não commitadas aparecem como "Não commitado"; na aba Histórico usa a versão do commit selecionado. Fica desabilitado para arquivos não rastreados ou em conflito.
@@ -137,6 +142,10 @@ O menu também tem **Atualizar automaticamente** (ligado por padrão): a lista d
 
 **Comparar referências** (`Ctrl+Shift+D`): escolha dois lados (branch local, remota, tag ou qualquer hash digitado; **⇄ Trocar** inverte) e clique em Comparar. Mostra quantos commits existem só em cada lado, a lista de arquivos diferentes (com `+`/`−`) e o diff de cada um ou de todos. A comparação é direta entre as duas pontas; nada é alterado no repositório.
 
+**Gráfico** (`Ctrl+5`): desenha os commits da esquerda (antigos) para a direita (novos). Cada commit é um círculo, cada branch tem sua própria linha e sua própria cor (o nome fica fixo à esquerda e na legenda; linhas de branches já mescladas e apagadas ficam cinza), e as curvas mostram onde uma branch nasce e onde ela volta para outra (merge é círculo vazado). Abaixo do círculo ou acima dele aparecem o assunto e as etiquetas de branch e tag. Commits locais (ainda não enviados) têm um anel tracejado; **↑ Só locais** deixa só eles em destaque. Clique em um commit para ver hash, autor, data, mensagem, arquivos e diff (com **Corrigir commit…** no commit atual, se for local); arraste para rolar. **Todas as branches** (ligado por padrão) inclui branches remotas e tags; **Carregar mais** busca mais 200 commits.
+
+**Comparar branches no gráfico:** o botão **⇄ Comparar branches** abre uma barra com A e B (qualquer branch, tag ou hash; **⇄** troca os lados). O gráfico marca os commits que só existem em A, os que só existem em B e a **base comum** (onde elas se separaram, com um losango), e apaga o resto. A barra diz quantos commits cada lado tem a mais e se um deles pode avançar sem conflito (fast-forward); **Arquivos diferentes…** abre a comparação de arquivos com A e B já preenchidos. O botão direito em um commit tem Ver detalhes, Copiar hash, Comparar com HEAD, Usar como A / B, Destacar esta linha, Criar branch aqui e Criar tag aqui. A comparação só lê o repositório. A aba só lê o repositório e se atualiza junto com as outras.
+
 **Vários repositórios:** a aba **Repositórios** (`Ctrl+4`) mostra cada repositório recente com a branch atual dele; clique duas vezes ou em **Abrir** para trocar, **Abrir outra pasta…** escolhe outro, e **Remover da lista** / **Limpar a lista** só mexem na lista (as pastas não são apagadas). O campo de busca (`Ctrl+F`) filtra por nome, branch ou pasta; Enter seleciona o primeiro resultado e, se for o único, abre. O botão **▤ Repositórios** da barra (`Ctrl+Alt+O` abre uma pasta) também lista os 10 repositórios abertos mais recentemente, guardados entre execuções. Escolher um deles, ou outra pasta, **troca o repositório na mesma tela**, mantendo posição, tamanho e a aba atual. A troca espera a operação em andamento terminar e pede confirmação se houver uma mensagem de commit digitada. Pastas que não existem mais saem da lista; pastas que não são repositórios mostram um erro e o repositório atual continua aberto.
 
 **Issues** (aba ao lado de Histórico): o gitprism lê a URL do remote `origin` e reconhece GitHub (github.com ou GitHub Enterprise) e GitLab (gitlab.com ou servidor próprio com "gitlab" no nome; para outro nome rode `git config gitprism.provider gitlab`). Os botões **Abertas**, **Fechadas** e **Todas** trocam a lista, que vem 30 por vez (**Carregar mais**), da mais recente para a mais antiga; o campo filtra por número, título, autor ou label. Ao clicar em uma issue aparece tudo: título, estado, autor, datas, labels, responsáveis, milestone, a descrição em Markdown e os comentários em ordem. **Abrir no navegador** abre a página da issue. A aba só acessa a rede quando é aberta ou quando você clica em Atualizar; ela só lê, não altera nada no GitHub/GitLab. Pull requests não aparecem.
@@ -144,6 +153,8 @@ O menu também tem **Atualizar automaticamente** (ligado por padrão): a lista d
 **Token (chave de acesso):** repositórios públicos funcionam sem token (a GitHub limita a 60 requisições por hora sem ele). Para repositórios privados, clique em **🔑 Token…** e cole uma chave só de leitura: no GitHub um *fine-grained token* com *Issues: Read-only*; no GitLab um *personal access token* com o escopo `read_api`. A chave fica **só neste computador**: no chaveiro do sistema, se o pacote `keyring` estiver instalado (`pip install ".[keyring]"`), ou no arquivo `~/.config/gitprism/tokens.json` com permissão `0600`. Ela é guardada por servidor e só é enviada, por HTTPS, para o servidor dela; redirecionamentos para outro servidor são recusados. Ela nunca vai para o `git config`, para o repositório nem para logs, e o campo é mascarado. **Remover token salvo** apaga a chave. Também é possível usar as variáveis `GITHUB_TOKEN`/`GH_TOKEN` (github.com) e `GITLAB_TOKEN` (gitlab.com), que não são gravadas.
 
 **Descartar alterações** (`Ctrl+Shift+Delete`) pede confirmação (o botão padrão é Cancelar) e não pode ser desfeito. Em "Não staged" roda `git restore --worktree -- <arquivo>`; em "Staged" roda `git restore --staged --worktree --source=HEAD -- <arquivo>`, o que também descarta alterações não staged do mesmo arquivo. Fica desabilitado para arquivos não rastreados, em conflito e, em repositório sem commits, para arquivos staged.
+
+**Editar arquivo** (`Ctrl+E`, botão **✎ Editar arquivo** acima do diff): troca o diff por um editor de texto com o arquivo do disco. **Salvar** (`Ctrl+S`) grava o arquivo (mantendo permissões e quebras de linha) e o diff se atualiza; **← Voltar ao diff** volta, pedindo confirmação se houver edições não salvas (também ao sair ou trocar de repositório). Enquanto edita, a lista de arquivos fica travada. Só arquivos de texto UTF-8 de até 1 MB que existem no disco; fica desabilitado para arquivos em conflito (use o resolvedor) e apagados. Se o arquivo mudar no disco enquanto você edita, o gitprism recusa gravar. A edição vai para o disco; use Stage depois para incluí-la no commit.
 
 **Abrir:** `Ctrl+O` só abre arquivos que existem e ficam dentro do repositório (symlinks que apontam para fora são recusados); caso contrário a barra de status explica o motivo.
 
@@ -163,7 +174,7 @@ O menu também tem **Atualizar automaticamente** (ligado por padrão): a lista d
 
 Sem display (por exemplo SSH sem `-X` ou contêiner), o gitprism imprime `gitprism: nenhum display gráfico disponível (defina DISPLAY ou WAYLAND_DISPLAY). Execute em uma sessão gráfica.` e sai com código 1. Fora de um repositório git, sai com código 2.
 
-Fora do escopo: rebase. O gitprism nunca usa `--force`, `--no-verify`, `--amend`, `git branch -D` nem `reset --hard`.
+Fora do escopo: rebase. O gitprism nunca usa `--force`, `--no-verify`, `git branch -D` nem `reset --hard`; `--amend` só aparece em **Corrigir o último commit**, e nunca em commit já enviado.
 
 ## Desenvolvimento
 

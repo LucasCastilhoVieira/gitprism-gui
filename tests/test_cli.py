@@ -49,8 +49,14 @@ def test_no_shell_and_subprocess_only_in_runner() -> None:
     assert offenders == []
 
 
-@pytest.mark.parametrize("flag", ["--force", "--no-verify", "--amend", "--force-with-lease"])
+@pytest.mark.parametrize("flag", ["--force", "--no-verify", "--force-with-lease"])
 def test_forbidden_flags_absent(flag: str) -> None:
     root = Path(gitprism.__file__).parent
     for path in root.rglob("*.py"):
         assert f'"{flag}"' not in path.read_text()
+
+
+def test_amend_flag_only_in_amend_module() -> None:
+    root = Path(gitprism.__file__).parent
+    users = {p.name for p in root.rglob("*.py") if '"--amend"' in p.read_text()}
+    assert users == {"amend.py"}
