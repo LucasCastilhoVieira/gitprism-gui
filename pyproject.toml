@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "gitprism"
-version = "0.1.0"
+version = "0.1.1"
 description = "GUI desktop (PySide6) para controlar operações do git: alterações, histórico, branches, merge, cherry-pick, conflitos e issues."
 readme = "README.md"
 requires-python = ">=3.10"
